@@ -91,6 +91,31 @@ final class PrayerClock {
         HijriCalendar(timeZone: location?.timeZone ?? .current, offsetDays: settings.hijriOffset)
     }
 
+    /// Development aid (`--sky-hour 13.5`): draws the sky at that hour today instead of now.
+    var skyHourOverride: Double?
+
+    private var skyTime: Date {
+        guard let hour = skyHourOverride, let calculator else { return tick }
+        let midnight = calculator.calendar.startOfDay(for: tick)
+        return midnight.addingTimeInterval(hour * 3600)
+    }
+
+    /// The sky right now, from the day's prayer times.
+    var sky: SkyLook { SkyLook.at(skyTime, timeline: timeline) }
+
+    /// The sun, or the moon, on its way across the sky.
+    var celestial: SkyBody? { SkyBody.at(skyTime, timeline: timeline) }
+
+    /// Bumped by the shuffle button for another verse in the same prayer's time.
+    var verseShuffle = 0
+
+    /// The verse for the current prayer's time: random, but steady until the next prayer.
+    var verse: Verse? {
+        guard settings.showsVerses else { return nil }
+        let key = "\(moment.current?.id ?? moment.next?.id ?? "verse")-\(verseShuffle)"
+        return Verse.pick(for: key, inRamadan: hijri.isRamadan(tick))
+    }
+
     /// Today's six times, in the location's day.
     var today: [PrayerTime] { calculator?.times(on: tick) ?? [] }
 
@@ -124,10 +149,12 @@ final class PrayerClock {
         activeAlert = nil
     }
 
-    /// Shows an alert as if a prayer's time had come, to try the sound and the notch.
-    func preview() {
-        guard let next = moment.next ?? today.first(where: \.name.isPrayer) else { return }
-        raise(PrayerAlert(prayer: next, kind: .time), playing: settings.alert(for: next.name) != .silent)
+    /// Shows an alert as if a prayer's time had come, to try the sound and the notch. Without a
+    /// prayer named, the next one.
+    func preview(_ prayer: PrayerName? = nil) {
+        guard let time = prayer.flatMap({ name in today.first { $0.name == name } })
+                ?? moment.next ?? today.first(where: \.name.isPrayer) else { return }
+        raise(PrayerAlert(prayer: time, kind: .time), playing: settings.alert(for: time.name) != .silent)
     }
 
     // MARK: - Keeping time

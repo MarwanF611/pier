@@ -13,10 +13,25 @@ with or without a notch.
 
 - **Beside the notch:** the next prayer and how long until it ("Asr 1h 23m"), lit up in the last
   ten minutes. Choose to show it always, only in the last hour, or only at prayer time.
-- **Today's times** on hover: Fajr, sunrise, Dhuhr, Asr, Maghrib, Isha, with the Hijri and
-  Gregorian date, the next prayer picked out, and the qibla bearing.
+- **Hover to open:** a slim strip across the top of the screen, as wide as Pier's panel and about
+  160 points tall. One line with the Hijri date and place (and the fast, when there is one),
+  then the day's six times side by side, the next one lit up with how long until it. Right-click
+  a time to change its alert. The calculation method and qibla are in Settings.
 - **At prayer time** the notch opens with the prayer's name and your sound, which you can stop
   from the notch. Per prayer: sound, silent, or off. Optional reminder 5–45 minutes before.
+- **A living sky.** The notch takes on the colors of the hour, from the day's real prayer
+  times: violet before Fajr, a peach sunrise, blue at midday, gold through Asr, orange and
+  magenta at Maghrib, deep blue with stars after Isha. Open, the whole notch is a field with a
+  tree under that sky, alive: clouds drifting over, grass and the tree moving in the wind, birds
+  crossing by day, the sun rising from and setting behind the hills, and at night the moon,
+  twinkling stars, shooting stars, and fireflies over the grass. The field turns golden at
+  sunset and to silhouette at night. It only animates while open, and holds still with Reduce
+  Motion.
+  At prayer time a little window plays the moment: the sun coming up, going down behind the
+  horizon, the moon and stars coming out.
+- **Fixed in the notch.** It stays put while you swipe between desktops or into a full-screen app.
+- **A verse at prayer time:** a random one of 46 short verses and Quranic duas, in the alert when
+  a prayer's time comes. Ramadan adds verses on fasting and the Night of Power.
 - **Your own adhan:** choose any audio file. It's copied into the app's folder, so moving the
   original doesn't silence it.
 - **Ramadan:** iftar countdown with a progress bar through the fast, suhoor countdown before
@@ -35,19 +50,27 @@ with or without a notch.
 swift test            # calculation, schedule, and fasting tests
 ```
 
-Development flags: `--open` keeps the panel down, `--settings` opens settings, and
-`--preview-alert` raises the prayer-time alert.
+Development flags: `--open` keeps the panel down, `--settings` opens settings,
+`--preview-alert maghrib` raises the alert for a prayer, and `--sky-hour 16.3` draws the sky at
+that hour.
+
+The verses are generated: `python3 scripts/fetch_verses.py` fetches the list in that script and
+writes `Sources/PrayerNotch/Prayer/Verses.swift`. Never edit that file by hand; the Quran text
+has to stay exactly as published.
 
 ## How it works
 
 | Part | Source |
 | --- | --- |
 | Prayer times | [Adhan](https://github.com/batoulapps/adhan-swift) 1.5.0 (MIT), pinned exactly |
+| Verses | Tanzil Project Arabic text (verbatim, credited), Pickthall's 1930 English, public domain |
+| Sky | Colors blended between keyframes set by the day's prayer times |
 | Hijri date and Ramadan | Foundation's Umm al-Qura calendar, with a user offset |
 | Location | Core Location, and `CLGeocoder` for city search, place names, and time zones |
 | Alerts | One timer armed for the next reminder or prayer, re-armed on wake, clock, and time zone changes |
 | Sound | `NSSound` for Mac sounds, `AVAudioPlayer` for your own recording |
 | Notch | Pier's borderless panel: hover to open, clicks pass through everywhere else |
+| Staying in place | A window-server space of its own above every desktop (private `CGSSpace` calls, looked up at run time; without them it's an ordinary all-desktops panel). Rules out the Mac App Store. |
 
 The tests check the calculation against published Umm al-Qura times for Makkah and
 moonsighting.com times for London, both within a minute, plus the next-prayer logic around
@@ -69,6 +92,8 @@ location service.
 ## Before selling it
 
 - **A name and icon.** There's no app icon yet.
+- **A modern translation**, if wanted. Pickthall's is free to use but old-fashioned ("thee",
+  "ye"); modern ones such as Saheeh International need a license.
 - **An adhan recording you're allowed to ship.** Recordings are copyrighted. Until one is
   licensed, the app uses Mac sounds and lets people add their own.
 - **Licensing:** checkout, license keys, and a trial (Dodo Payments or Lemon Squeezy).

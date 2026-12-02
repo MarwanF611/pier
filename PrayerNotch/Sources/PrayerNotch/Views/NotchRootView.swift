@@ -60,8 +60,23 @@ private struct NotchSurface: View {
             // Closed with nothing to show, the camera housing itself is the notch: a copy drawn
             // over it never lines up exactly, so leave only an invisible hover target.
             let visible = mode != .closed || showsEars || !notch.hasNotch
-            NotchShape(flare: Self.flare, bottomRadius: mode == .open ? 30 : mode == .alert ? 26 : 12)
+            let shape = NotchShape(flare: Self.flare, bottomRadius: mode == .open ? 30 : mode == .alert ? 26 : 12)
+            shape
                 .fill(visible ? Color.black : Color.black.opacity(0.001))
+                .overlay {
+                    if mode == .open, clock.settings.showsSky {
+                        Landscape(look: clock.sky, celestial: clock.celestial, notchHeight: notch.notchSize.height,
+                                  treeX: Self.flare + 4 + PrayerPanel.treeX)
+                            .clipShape(shape)
+                            .transition(.opacity)
+                    }
+                    if mode == .closed, showsEars, clock.location != nil, clock.settings.showsSky {
+                        EarSky(look: clock.sky, earWidth: Ears.width(model), notchWidth: notch.notchSize.width)
+                            .padding(.horizontal, Self.flare)
+                            .clipShape(shape)
+                            .transition(.opacity)
+                    }
+                }
         }
         .fixedSize()
         .environment(\.colorScheme, .dark)
@@ -98,25 +113,31 @@ private struct Ears: View {
         }
     }
 
+    /// Each side's width. Roomy enough for the sky to show around the words.
+    @MainActor
+    static func width(_ model: AppModel) -> CGFloat {
+        model.clock.fasting?.earTarget(at: model.clock.tick) != nil ? 172 : 132
+    }
+
     var body: some View {
         let clock = model.clock
         let fasting = clock.fasting
-        let fastingTarget = fasting?.earTarget(at: clock.tick)
-        let earWidth: CGFloat = fastingTarget != nil ? 140 : 96
+        let earWidth = Self.width(model)
         HStack(spacing: 0) {
             Group {
                 if isShowing { leading(clock, fasting: fasting) }
             }
-            .padding(.leading, 12)
+            .padding(.leading, 16)
             .frame(width: isShowing ? earWidth : 0, alignment: .leading)
             Color.clear.frame(width: notch.width)
             Group {
                 if isShowing { trailing(clock, fasting: fasting) }
             }
-            .padding(.trailing, 12)
+            .padding(.trailing, 16)
             .frame(width: isShowing ? earWidth : 0, alignment: .trailing)
         }
         .frame(height: notch.height)
+        .shadow(color: .black.opacity(0.55), radius: 2.5, y: 0.5) // reads on a bright sky
         .font(.system(size: 12, weight: .semibold, design: .rounded))
         .monospacedDigit()
         .lineLimit(1)
@@ -177,56 +198,77 @@ private struct AlertIsland: View {
 
     var body: some View {
         let clock = model.clock
-        HStack(spacing: 14) {
-            Image(systemName: alert.prayer.name.symbol)
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Brand.accent)
-                .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion && clock.player.isPlaying)
-                .frame(width: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(title)
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .fixedSize()
-                    if alert.kind == .time, alert.prayer.name.isPrayer {
-                        // Its own view, so right-to-left text doesn't reorder the line around it.
-                        Text(alert.prayer.name.arabic)
-                            .font(.system(size: 14))
-                            .foregroundStyle(.white.opacity(0.55))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                if clock.settings.showsSky {
+                    SkyWindow(prayer: alert.prayer.name, animates: alert.kind == .time)
+                } else {
+                    Image(systemName: alert.prayer.name.symbol)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(Brand.accent)
+                        .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion && clock.player.isPlaying)
+                        .frame(width: 34)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(title)
+                            .font(.system(size: 17, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .fixedSize()
+                        if alert.kind == .time, alert.prayer.name.isPrayer {
+                            // Its own view, so right-to-left text doesn't reorder the line around it.
+                            Text(alert.prayer.name.arabic)
+                                .font(.system(size: 14))
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
                     }
+                    Text(subtitle)
+                        .font(.system(size: 12, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.65))
+                        .lineLimit(1)
                 }
-                Text(subtitle)
-                    .font(.system(size: 12, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 16)
-            if clock.player.isPlaying {
+                Spacer(minLength: 16)
+                if clock.player.isPlaying {
+                    Button {
+                        clock.player.stop()
+                    } label: {
+                        Label("Stop", systemImage: "stop.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                }
                 Button {
-                    clock.player.stop()
+                    clock.dismissAlert()
                 } label: {
-                    Label("Stop", systemImage: "stop.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .frame(width: 22, height: 22)
+                        .background(.white.opacity(0.12), in: .circle)
+                        .contentShape(.circle)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.plain)
+                .foregroundStyle(.white.opacity(0.8))
+                .accessibilityLabel("Dismiss")
             }
-            Button {
-                clock.dismissAlert()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .frame(width: 22, height: 22)
-                    .background(.white.opacity(0.12), in: .circle)
-                    .contentShape(.circle)
+            // A verse for the prayer that's begun.
+            if alert.kind == .time, alert.prayer.name.isPrayer, let verse = clock.verse {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verse.english)
+                        .font(.system(size: 12, design: .serif))
+                        .italic()
+                        .foregroundStyle(.white.opacity(0.8))
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(verse.reference)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Brand.accent.opacity(0.9))
+                }
+                .padding(.leading, SkyWindow.size + 14)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white.opacity(0.8))
-            .accessibilityLabel("Dismiss")
         }
-        .frame(width: 380)
+        .frame(width: 400)
         .padding(.horizontal, 6)
         .padding(.top, 4)
         .accessibilityElement(children: .contain)
@@ -244,7 +286,7 @@ private struct AlertIsland: View {
         let time = model.clock.format(alert.prayer.date)
         let place = model.clock.location?.name ?? ""
         switch alert.kind {
-        case .time: return alert.prayer.name.isPrayer ? "\(time) · \(place)" : "The time for Fajr has ended · \(time)"
+        case .time: return alert.prayer.name.isPrayer ? "\(time) · \(place)" : "Fajr has ended · \(time)"
         case .reminder: return "At \(time) · \(place)"
         }
     }

@@ -53,10 +53,12 @@ final class NotchPanelController {
     private let model: AppModel
     private let panel: NotchWindow
     private var pointerTimer: Timer?
+    /// Holds the window fixed in the notch across Spaces; nil if macOS doesn't allow it.
+    private let space = NotchSpace()
     private var hoverStartedAt: Date?
     private var leftAt: Date?
 
-    private static let windowSize = CGSize(width: 640, height: 560)
+    private static let windowSize = CGSize(width: 900, height: 300)
     private static let openDelay: TimeInterval = 0.2
     private static let closeDelay: TimeInterval = 0.45
 
@@ -87,6 +89,7 @@ final class NotchPanelController {
         }
 
         layout()
+        space?.pin(panel)
         let timer = Timer(timeInterval: 1.0 / 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.trackPointer() }
         }

@@ -88,6 +88,12 @@ struct PrayerSettings: Codable, Equatable {
     var fasting = FastingMode.automatic
     var hijriOffset = 0
 
+    /// A verse when a prayer's time comes, in the alert.
+    var showsVerses = true
+
+    /// The notch takes on the colors of the sky through the day.
+    var showsSky = true
+
     var earDisplay = EarDisplay.always
     var opensOnPrayerTime = true
     var use24Hour = false
@@ -160,6 +166,8 @@ extension PrayerSettings {
         read(.sound, into: &sound)
         read(.fasting, into: &fasting)
         read(.hijriOffset, into: &hijriOffset)
+        read(.showsVerses, into: &showsVerses)
+        read(.showsSky, into: &showsSky)
         read(.earDisplay, into: &earDisplay)
         read(.opensOnPrayerTime, into: &opensOnPrayerTime)
         read(.use24Hour, into: &use24Hour)

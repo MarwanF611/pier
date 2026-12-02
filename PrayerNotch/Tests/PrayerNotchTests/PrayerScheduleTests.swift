@@ -188,4 +188,37 @@ final class PrayerScheduleTests: XCTestCase {
         XCTAssertEqual(now.addingTimeInterval(20).countdown(from: now), "1m")
         XCTAssertEqual(now.countdown(from: now), "now")
     }
+
+    func testVersePickingIsSteadyAndCoversTheCollection() {
+        XCTAssertGreaterThanOrEqual(Verse.all.count, 40)
+        XCTAssertEqual(Set(Verse.all.map(\.id)).count, Verse.all.count, "no verse twice")
+        XCTAssertEqual(Verse.pick(for: "isha-123-0", inRamadan: false), Verse.pick(for: "isha-123-0", inRamadan: false))
+        // Ramadan verses only in Ramadan.
+        let outside = Set((0..<500).compactMap { Verse.pick(for: "k\($0)", inRamadan: false)?.id })
+        XCTAssertFalse(outside.contains("97:3"))
+        let inside = Set((0..<2000).compactMap { Verse.pick(for: "k\($0)", inRamadan: true)?.id })
+        XCTAssertTrue(inside.contains("97:3"))
+        // Shuffling usually lands somewhere else.
+        let shuffled = Set((0..<10).compactMap { Verse.pick(for: "fajr-1-\($0)", inRamadan: false)?.id })
+        XCTAssertGreaterThan(shuffled.count, 5)
+        XCTAssertTrue(Verse.all.allSatisfy { !$0.arabic.isEmpty && !$0.english.isEmpty })
+    }
+
+    func testSkyFollowsTheDay() {
+        let zone = "Europe/Amsterdam"
+        let calc = calculator(lat: 52.37, lon: 4.9, zone: zone, country: "NL")
+        let noon = date("2026-12-02 13:00", zone), night = date("2026-12-02 23:30", zone)
+        XCTAssertEqual(SkyLook.at(noon, timeline: calc.timeline(around: noon)).stars, 0)
+        XCTAssertEqual(SkyLook.at(night, timeline: calc.timeline(around: night)), .night)
+        // The sun is up at noon, halfway-ish across; the moon is out at night.
+        guard case .sun(let progress) = SkyBody.at(noon, timeline: calc.timeline(around: noon)) else { return XCTFail("sun") }
+        XCTAssertGreaterThan(progress, 0.4)
+        XCTAssertLessThan(progress, 0.8)
+        guard case .moon = SkyBody.at(night, timeline: calc.timeline(around: night)) else { return XCTFail("moon") }
+        // No jumps: a minute apart, the sky barely changes, even across Maghrib.
+        let maghrib = calc.times(on: noon).first { $0.name == .maghrib }!.date
+        let before = SkyLook.at(maghrib.addingTimeInterval(-30), timeline: calc.timeline(around: maghrib))
+        let after = SkyLook.at(maghrib.addingTimeInterval(30), timeline: calc.timeline(around: maghrib))
+        XCTAssertLessThan(abs(before.horizon.r - after.horizon.r) + abs(before.horizon.g - after.horizon.g), 0.05)
+    }
 }

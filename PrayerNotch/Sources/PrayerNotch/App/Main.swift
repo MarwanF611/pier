@@ -37,14 +37,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Development aids, for checking screens without waiting for a prayer:
         // --open drops the panel down and keeps it there, --settings opens settings, and
-        // --preview-alert raises the alert.
+        // --preview-alert [fajr|sunrise|dhuhr|asr|maghrib|isha] raises the alert,
+        // and --sky-hour 13.5 draws the sky at that hour.
         let arguments = CommandLine.arguments
+        if let index = arguments.firstIndex(of: "--sky-hour"), index + 1 < arguments.count {
+            model.clock.skyHourOverride = Double(arguments[index + 1])
+        }
         if arguments.contains("--open") { model.notch.peek(for: 3600) }
         if arguments.contains("--settings") { model.openSettings() }
-        if arguments.contains("--preview-alert") {
+        if let index = arguments.firstIndex(of: "--preview-alert") {
+            let prayer = arguments.indices.contains(index + 1) ? PrayerName(rawValue: arguments[index + 1]) : nil
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(2))
-                self.model.clock.preview()
+                self.model.clock.preview(prayer)
             }
         }
     }

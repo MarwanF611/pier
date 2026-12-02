@@ -1,47 +1,61 @@
 import SwiftUI
 
-/// The open panel: today's date in both calendars, the fast if there is one, and the five
-/// prayers with what's next picked out.
+/// The open panel: one slim line with the date, then the day's six times side by side, on the
+/// sky above the field. Nothing else, so it stays a quiet strip across the top of the screen.
 struct PrayerPanel: View {
     @Environment(AppModel.self) private var model
 
-    static let width: CGFloat = 380
+    /// The same width as Pier's panel.
+    static let width: CGFloat = 730
+    static let inset: CGFloat = 12
+    static var columnWidth: CGFloat { (width - inset * 2) / CGFloat(PrayerName.allCases.count) }
+    /// Where the tree stands: between Maghrib and Isha, clear of both.
+    static var treeX: CGFloat { inset + columnWidth * 5 }
 
     var body: some View {
         let clock = model.clock
-        VStack(alignment: .leading, spacing: 12) {
-            Header()
+        VStack(spacing: 8) {
+            TopLine()
             if clock.location == nil {
-                SetupCard()
+                SetupLine()
             } else {
-                if let alert = clock.activeAlert { InlineAlert(alert: alert) }
-                if let fasting = clock.fasting { FastingCard(fasting: fasting) }
-                PrayerList()
-                Footer()
+                PrayerRow()
             }
         }
-        .padding(12)
+        .padding(.horizontal, Self.inset)
+        .padding(.top, 4)
+        // Room below for the field to show.
+        .padding(.bottom, clock.settings.showsSky ? Landscape.fieldHeight - 6 : 12)
         .frame(width: Self.width)
     }
 }
 
-private struct Header: View {
+/// The date and place on the left; anything happening now and the panel's buttons on the right.
+private struct TopLine: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let clock = model.clock
         let notch = model.notch
-        HStack(alignment: .top, spacing: 6) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(clock.hijri.format(clock.tick))
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                 Text(subtitle(clock))
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.white.opacity(0.75))
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
+            if let alert = clock.activeAlert {
+                NowPlaying(alert: alert)
+            } else if let fasting = clock.fasting, let target = fasting.target {
+                Label("\(fasting.spokenTitle) in \(target.countdown(from: clock.tick))", systemImage: fasting.symbol)
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(Brand.accent)
+            }
             PanelButton(symbol: notch.isPinned ? "pin.fill" : "pin", label: notch.isPinned ? "Let It Close" : "Keep Open") {
                 notch.isPinned.toggle()
             }
@@ -49,6 +63,9 @@ private struct Header: View {
             PanelButton(symbol: "gearshape", label: "Settings") { model.openSettings() }
                 .foregroundStyle(.white.opacity(0.8))
         }
+        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+        .shadow(color: .black.opacity(0.3), radius: 8)
+        .frame(height: 26)
     }
 
     private func subtitle(_ clock: PrayerClock) -> String {
@@ -61,242 +78,148 @@ private struct Header: View {
     }
 }
 
-/// First run: where are you?
-private struct SetupCard: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Assalamu alaikum")
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
-            Text("Prayer times depend on where you are. Share this Mac's location, or pick your city. Times are calculated right here on your Mac.")
-                .font(.callout)
-                .foregroundStyle(.white.opacity(0.75))
-                .fixedSize(horizontal: false, vertical: true)
-            if let error = model.locationError {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 8) {
-                Button {
-                    model.useCurrentLocation()
-                } label: {
-                    if model.locator.isLocating {
-                        ProgressView().controlSize(.small).frame(width: 120)
-                    } else {
-                        Label("Use My Location", systemImage: "location.fill")
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(Brand.accent)
-                .foregroundStyle(.black)
-                Button("Choose City…") { model.openSettings() }
-                    .buttonStyle(.bordered)
-            }
-            .controlSize(.regular)
-        }
-        .padding(12)
-        .background(.white.opacity(0.07), in: .rect(cornerRadius: 16))
-    }
-}
-
-/// The alert, repeated in the panel when it's opened while one is up.
-private struct InlineAlert: View {
+/// While a prayer's alert is up: its name, and Stop while the sound plays.
+private struct NowPlaying: View {
     @Environment(AppModel.self) private var model
     var alert: PrayerAlert
 
     var body: some View {
         let clock = model.clock
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             Image(systemName: "speaker.wave.2.fill")
-                .foregroundStyle(Brand.accent)
-            Text(alert.kind == .time ? "It's time for \(alert.prayer.name.title)" : "\(alert.prayer.name.title) is coming up")
-                .font(.callout.weight(.medium))
-                .foregroundStyle(.white)
-            Spacer()
-            if clock.player.isPlaying {
-                Button("Stop") { clock.player.stop() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+            Text(alert.kind == .time ? "Time for \(alert.prayer.name.title)" : "\(alert.prayer.name.title) soon")
+            Button(clock.player.isPlaying ? "Stop" : "Dismiss") {
+                if clock.player.isPlaying { clock.player.stop() } else { clock.dismissAlert() }
             }
-            Button("Dismiss") { clock.dismissAlert() }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
         }
-        .padding(10)
-        .background(Brand.accent.opacity(0.14), in: .rect(cornerRadius: 12))
+        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+        .foregroundStyle(Brand.accent)
     }
 }
 
-/// Ramadan, or a voluntary fast: how long until iftar, and how much of the day is behind you.
-private struct FastingCard: View {
+/// First run, in one line.
+private struct SetupLine: View {
     @Environment(AppModel.self) private var model
-    var fasting: FastingState
 
     var body: some View {
-        let clock = model.clock
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Label(heading, systemImage: fasting.symbol)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Assalamu alaikum")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
-                Spacer()
-                if let target = fasting.target {
-                    Text(target.countdown(from: clock.tick))
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(Brand.accent)
+                Text(model.locationError ?? "Where are you? Times are calculated right here on your Mac.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(model.locationError == nil ? .white.opacity(0.75) : .orange)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            Button {
+                model.useCurrentLocation()
+            } label: {
+                if model.locator.isLocating {
+                    ProgressView().controlSize(.small).frame(width: 120)
+                } else {
+                    Label("Use My Location", systemImage: "location.fill")
                 }
             }
-            switch fasting {
-            case .fasting(let start, let iftar):
-                ProgressView(value: fasting.progress(at: clock.tick) ?? 0)
-                    .tint(Brand.accent)
-                HStack {
-                    Text("Fajr \(clock.format(start))")
-                    Spacer()
-                    Text("Iftar \(clock.format(iftar))")
-                }
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(.white.opacity(0.6))
-            case .suhoor(let end):
-                Text("Eat and drink until Fajr at \(clock.format(end)).")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.6))
-            case .eid:
-                Text("Taqabbal Allahu minna wa minkum.")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.6))
-            }
+            .buttonStyle(.borderedProminent)
+            .tint(Brand.accent)
+            .foregroundStyle(.black)
+            Button("Choose City…") { model.openSettings() }
+                .buttonStyle(.bordered)
         }
-        .padding(12)
-        .background(.white.opacity(0.07), in: .rect(cornerRadius: 16))
-        .accessibilityElement(children: .combine)
-    }
-
-    private var heading: String {
-        let ramadan = model.clock.hijri.isRamadan(model.clock.tick)
-        switch fasting {
-        case .fasting: return ramadan ? "Ramadan · until iftar" : "Fasting · until iftar"
-        case .suhoor: return "Suhoor ends in"
-        case .eid: return "Eid Mubarak"
-        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 4)
     }
 }
 
-/// The six times of the day, with the next prayer lit and how long until it.
-private struct PrayerList: View {
+/// The day's six times side by side, the next one lit up with how long until it.
+private struct PrayerRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let clock = model.clock
         let moment = clock.moment
-        VStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(clock.today) { time in
-                PrayerRow(time: time, isNext: moment.next == time,
-                          isCurrent: moment.current == time, isPast: time.date <= clock.tick)
-            }
-            // After Isha, tomorrow's Fajr is next and isn't in today's list.
-            if let next = moment.next, !clock.today.contains(next) {
-                PrayerRow(time: next, isNext: true, isCurrent: false, isPast: false, dayLabel: "Tomorrow")
+                // After Isha, the next Fajr is tomorrow's: show that one in Fajr's place.
+                let shown = (time.name == .fajr && moment.next?.name == .fajr && !clock.today.contains(moment.next!)) ? moment.next! : time
+                PrayerColumn(time: shown, isNext: moment.next == shown, isCurrent: moment.current == shown,
+                             isPast: shown.date <= clock.tick, isTomorrow: shown != time)
+                    .frame(width: PrayerPanel.columnWidth)
             }
         }
     }
 }
 
-private struct PrayerRow: View {
+private struct PrayerColumn: View {
     @Environment(AppModel.self) private var model
     var time: PrayerTime
     var isNext: Bool
     var isCurrent: Bool
     var isPast: Bool
-    var dayLabel: String?
+    var isTomorrow: Bool
 
     var body: some View {
         let clock = model.clock
         let style = clock.settings.alert(for: time.name)
-        HStack(spacing: 10) {
-            Image(systemName: time.name.symbol)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isNext ? Brand.accent : .white.opacity(isPast ? 0.35 : 0.7))
-                .frame(width: 20)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+        let dimmed = (isPast && !isCurrent) || !time.name.isPrayer
+        VStack(spacing: 3) {
+            HStack(spacing: 4) {
+                Image(systemName: time.name.symbol)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(isNext ? Brand.accent : .white.opacity(0.75))
                 Text(time.name.title)
-                    .font(.system(size: 14, weight: isNext ? .semibold : .regular, design: .rounded))
-                Text(dayLabel ?? time.name.arabic)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                if style == .off, time.name.isPrayer {
+                    Image(systemName: "bell.slash")
+                        .font(.system(size: 8.5))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
             }
-            .foregroundStyle(.white.opacity(isPast && !isCurrent ? 0.45 : 1))
-            Spacer(minLength: 8)
-            if isNext {
-                Text("in \(time.date.countdown(from: clock.tick))")
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 7)
-                    .frame(height: 18)
-                    .background(Brand.accent, in: .capsule)
-            }
+            .foregroundStyle(.white.opacity(0.85))
             Text(clock.format(time.date))
-                .font(.system(size: 14, weight: isNext ? .semibold : .regular, design: .rounded))
+                .font(.system(size: 19, weight: isNext ? .semibold : .medium, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(.white.opacity(isPast && !isCurrent ? 0.45 : 1))
-            Button { clock.cycleAlert(for: time.name) } label: {
-                Image(systemName: style.symbol)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(style == .sound ? .white.opacity(0.75) : .white.opacity(0.3))
-                    .frame(width: 24, height: 24)
-                    .contentShape(.rect)
+                .foregroundStyle(isNext ? Brand.accent : .white)
+            Group {
+                if isNext {
+                    Text(isTomorrow ? "tomorrow · \(time.date.countdown(from: clock.tick))" : "in \(time.date.countdown(from: clock.tick))")
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 7)
+                        .background(Brand.accent, in: .capsule)
+                } else if isCurrent {
+                    Text("now").foregroundStyle(.white.opacity(0.75))
+                } else {
+                    Text(time.name.arabic).foregroundStyle(.white.opacity(0.5))
+                }
             }
-            .buttonStyle(.plain)
-            .help("Alert: \(style.title). Click to change.")
-            .accessibilityLabel("\(time.name.title) alert")
-            .accessibilityValue(style.title)
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .frame(height: 15)
         }
-        .padding(.horizontal, 10)
-        .frame(height: 34)
-        .background(isNext ? Brand.accent.opacity(0.13) : isCurrent ? .white.opacity(0.06) : .clear, in: .rect(cornerRadius: 10))
-        .accessibilityElement(children: .contain)
+        .opacity(dimmed && !isNext ? 0.7 : 1)
+        // A tight shadow for the edges and a soft dark glow behind, so the times read over a
+        // bright cloud or the sun.
+        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+        .shadow(color: .black.opacity(0.35), radius: 10)
+        .frame(maxWidth: .infinity)
+        .contentShape(.rect)
+        .contextMenu {
+            Picker("Alert for \(time.name.title)", selection: Binding(get: { style }, set: { clock.settings.alerts[time.name] = $0 })) {
+                ForEach(AlertStyle.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+        }
+        .help("\(time.name.title) at \(clock.format(time.date)). Right-click to change its alert.")
+        .accessibilityElement(children: .combine)
         .accessibilityLabel("\(time.name.title), \(clock.format(time.date))\(isNext ? ", next" : "")")
     }
 }
 
-private struct Footer: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let clock = model.clock
-        HStack(spacing: 8) {
-            Button { model.openSettings() } label: {
-                Text(clock.methodSummary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            .buttonStyle(.plain)
-            .help("Change how times are calculated")
-            Spacer(minLength: 8)
-            if let qibla = clock.calculator?.qibla {
-                Label("Qibla \(Int(qibla.rounded()))° \(compass(qibla))", systemImage: "location.north.line")
-                    .help("Direction of the Kaaba, clockwise from true north")
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(.white.opacity(0.5))
-        .padding(.horizontal, 4)
-    }
-
-    private func compass(_ degrees: Double) -> String {
-        let points = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-        return points[Int((degrees / 45).rounded()) % 8]
-    }
-}
-
-/// A round icon button for the panel's header.
+/// A round icon button for the top line.
 struct PanelButton: View {
     var symbol: String
     var label: String
@@ -306,9 +229,9 @@ struct PanelButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .medium))
-                .frame(width: 28, height: 28)
-                .background(.white.opacity(isHovered ? 0.12 : 0), in: .circle)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 26, height: 26)
+                .background(.white.opacity(isHovered ? 0.16 : 0), in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)

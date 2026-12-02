@@ -68,6 +68,9 @@ private struct LocationSection: View {
                     Text("Not set").foregroundStyle(.secondary)
                 }
             }
+            if let qibla = clock.calculator?.qibla {
+                LabeledContent("Qibla", value: "\(Int(qibla.rounded()))° from north, \(Self.compass(qibla))")
+            }
             HStack {
                 TextField("Search for a city", text: $query)
                     .textFieldStyle(.roundedBorder)
@@ -103,6 +106,10 @@ private struct LocationSection: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    static func compass(_ degrees: Double) -> String {
+        ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"][Int((degrees / 45).rounded()) % 8]
     }
 
     private func search() {
@@ -274,6 +281,8 @@ private struct NotchSection: View {
             Picker("Show the countdown", selection: $settings.earDisplay) {
                 ForEach(EarDisplay.allCases) { Text($0.title).tag($0) }
             }
+            Toggle("Sky colors through the day", isOn: $settings.showsSky)
+            Toggle("A verse at prayer time", isOn: $settings.showsVerses)
             Toggle("Open when the pointer is over the notch", isOn: $notch.openOnHover)
             Toggle("Use 24-hour time", isOn: $settings.use24Hour)
             Toggle("Open at login", isOn: Binding(get: { model.launchesAtLogin }, set: { model.setLaunchesAtLogin($0) }))
@@ -286,6 +295,9 @@ private struct AboutSection: View {
         Section("About") {
             LabeledContent(Brand.name, value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "Development")
             Text("Prayer times are calculated on this Mac with Adhan, © Batoul Apps, under the MIT License. \(Brand.name) has no servers and sends nothing anywhere. Finding your location and searching for a city use Apple's location service.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text("Quran text from the Tanzil Project (tanzil.net), unchanged. English translation by Marmaduke Pickthall, 1930.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
