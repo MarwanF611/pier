@@ -23,7 +23,7 @@ enum Snapshot {
         }
 
         let wallpaper = NSScreen.main.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }
-            .flatMap { WallpaperManager.downsample($0, maxPixel: 1600) }
+            .flatMap { NSImage(contentsOf: $0) }
 
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             for expanded in [false, true] {
@@ -84,61 +84,20 @@ enum Snapshot {
             await capture("live-notch-\(expanded ? "open" : "closed").png")
         }
 
-        // A sample note, saved the way a typed one is, so the Notes tab has something to show.
-        // It's deleted again below.
-        model.notes.draft = "Lecture 4: Fourier series\nPeriodic signals as sums of sines."
-        await model.notes.saveDraft()
-        let sample = model.notes.notes.first { $0.text.hasPrefix("Lecture 4: Fourier series") }
-
-        // Every other tab of the open notch panel.
+        // The Agents tab, with a few made-up sessions: one at work, one asking, one done.
         dock.isPinned = true
         dock.isExpanded = true
-        for tab in PanelTab.allCases where tab != .home {
-            dock.tab = tab
-            await capture("live-notch-open-\(tab.rawValue).png")
-        }
-        dock.tab = .home
-        if let sample { try? FileManager.default.removeItem(at: sample.url) }
-
-        // The note field after ⌃⌥N, ready to type with the pointer elsewhere.
-        dock.isPinned = false
-        model.startNote()
-        await capture("live-notch-quick-note.png")
-        dock.closeHeld()
-
-        // A focus session and a lecture being written out. With "Lecture test.m4a" in the
-        // capture folder, it's transcribed into a note there, the way a recording is.
-        dock.notchPins = []
-        model.focus.start(minutes: 25, course: model.notes.selectedFolder)
-        dock.tab = .notes
-        dock.isPinned = true
-        dock.isExpanded = true
-        await capture("live-notch-open-study.png")
-        dock.isPinned = false
-        dock.isExpanded = false
-        let audio = folder.appendingPathComponent("Lecture test.m4a")
-        if FileManager.default.fileExists(atPath: audio.path) {
-            let writing = Task {
-                await model.lectures.saveTranscript(of: audio, duration: 16, recordedAt: .now, in: NoteFolder(url: folder), language: .dutch)
-            }
-            try? await Task.sleep(for: .milliseconds(300))
-            guard let image = createImage(.null, windowsToCapture(dock: window), 0)?.takeRetainedValue() else { return }
-            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
-                .write(to: folder.appendingPathComponent("live-notch-transcribing.png"))
-            await writing.value
-        }
-        await capture("live-notch-focus.png")
-        model.focus.stop()
+        dock.tab = .claude
+        ClaudeSessions.sample(into: model.claude)
+        await capture("live-notch-open-agents.png")
         dock.tab = .home
 
-        // Claude Code at work beside the closed notch.
-        let claude = ["session_id": "selfshot", "cwd": "/Users/pier/Projects/pier"]
-        model.claude.handle(claude.merging(["event": "UserPromptSubmit"]) { $1 })
+        // Agents at work beside the closed notch.
         dock.isExpanded = false
         dock.isPinned = false
         dock.notchPins = []
         await capture("live-notch-claude.png")
-        model.claude.handle(claude.merging(["event": "SessionEnd"]) { $1 })
+        model.claude.sessions.forEach(model.claude.forget)
 
         // Readings pinned beside the closed notch.
         dock.isExpanded = false

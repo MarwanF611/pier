@@ -111,7 +111,7 @@ final class DockPanelController {
         let dock = model.dock
         guard dock.isVisible else { return }
 
-        // Typing into Ask Pier makes the panel key. Once it closes, hand the keyboard back to
+        // Typing a reply to an agent makes the panel key. Once it closes, hand the keyboard back to
         // the app in front, so keystrokes don't keep landing in a panel that's gone.
         if !dock.isExpanded, panel.isKeyWindow {
             panel.orderOut(nil)
@@ -125,11 +125,9 @@ final class DockPanelController {
         if inside {
             leftAt = nil
             dock.peekUntil = nil
-            // A drag (e.g. a file from Finder) opens it right away so the shelf is reachable.
-            let dragging = NSEvent.pressedMouseButtons != 0
-            if !dock.isExpanded, dock.openOnHover || dragging {
+            if !dock.isExpanded, dock.openOnHover {
                 if let started = hoverStartedAt {
-                    if now.timeIntervalSince(started) >= (dragging ? 0.1 : Self.openDelay) { dock.isExpanded = true }
+                    if now.timeIntervalSince(started) >= Self.openDelay { dock.isExpanded = true }
                 } else {
                     hoverStartedAt = now
                 }
@@ -147,7 +145,6 @@ final class DockPanelController {
                 dock.isExpanded = false
                 dock.peekUntil = nil
                 leftAt = nil
-                model.shelf.pruneMissing()
             }
         } else {
             leftAt = now

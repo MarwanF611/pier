@@ -35,19 +35,11 @@ struct NotchSurface: View {
                 // Closed with nothing to show, the camera housing itself is the notch: drawing a
                 // copy over it never lines up exactly, so leave only an invisible hover target.
                 .fill(expanded || hasEars ? Color.black : Color.black.opacity(0.001))
-                .overlay {
-                    NotchShape(flare: Self.flare, bottomRadius: 32)
-                        .stroke(Color.accentColor, lineWidth: 2)
-                        .opacity(dock.isDropTargeted && expanded ? 1 : 0)
-                }
         }
         .fixedSize()
         .environment(\.colorScheme, .dark) // black surface, like the hardware it hangs from
         .shadow(color: .black.opacity(expanded ? 0.35 : 0), radius: 18, y: 8)
         .contentShape(NotchShape(flare: Self.flare, bottomRadius: 10))
-        .onDrop(of: ShelfDrop.types, isTargeted: Binding(get: { dock.isDropTargeted }, set: { dock.isDropTargeted = $0 })) {
-            ShelfDrop.accept($0, into: model.shelf)
-        }
         .onTapGesture { if !expanded { dock.isExpanded = true } }
         // A live activity grows out of the notch and back in, like the Dynamic Island.
         .animation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.4, dampingFraction: 0.78),
@@ -66,7 +58,7 @@ struct NotchEars: View {
     var notch: CGSize
 
     enum Item: Hashable {
-        case artwork, waveform, keepAwake, claude, lecture, focus
+        case artwork, waveform, keepAwake, claude
         case stat(NotchStat)
         case activitySymbol(String), activityText(String)
 
@@ -74,9 +66,7 @@ struct NotchEars: View {
             switch self {
             case .artwork, .waveform, .keepAwake, .activitySymbol: 22
             case .stat: 54
-            case .claude: 82
-            case .lecture: 78
-            case .focus: 64
+            case .claude: 96
             // Roughly the width of the rounded 12 pt text, so a long headphone name gets room.
             case .activityText(let text): min(150, max(40, CGFloat(text.count) * 7.5))
             }
@@ -99,10 +89,8 @@ struct NotchEars: View {
         // Keep Awake stays in sight while it's on, so it isn't left on by accident.
         let awake = model.keepAwake.isOn
         let claude = model.claude.featured != nil
-        let lecture = model.lectures.state != .idle
-        let focus = model.focus.isActive
-        let leading: [Item] = (lecture ? [.lecture] : []) + (playing ? [.artwork] : []) + (claude ? [.claude] : []) + leadingStats
-        let trailing: [Item] = trailingStats + (playing ? [.waveform] : []) + (focus ? [.focus] : []) + (awake ? [.keepAwake] : [])
+        let leading: [Item] = (playing ? [.artwork] : []) + (claude ? [.claude] : []) + leadingStats
+        let trailing: [Item] = trailingStats + (playing ? [.waveform] : []) + (awake ? [.keepAwake] : [])
         return (leading, trailing)
     }
 
@@ -157,12 +145,9 @@ struct NotchEars: View {
                 .accessibilityHidden(true)
         case .claude:
             if let session = model.claude.featured {
-                ClaudeEar(session: session).frame(width: Item.claude.width, alignment: .leading)
+                ClaudeEar(session: session, others: model.claude.activeCount - 1)
+                    .frame(width: Item.claude.width, alignment: .leading)
             }
-        case .lecture:
-            LectureEar().frame(width: Item.lecture.width, alignment: .leading)
-        case .focus:
-            FocusEar().frame(width: Item.focus.width, alignment: .trailing)
         case .keepAwake:
             Image(systemName: "cup.and.heat.waves.fill")
                 .font(.system(size: 13, weight: .semibold))

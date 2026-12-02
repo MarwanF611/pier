@@ -5,40 +5,49 @@
   </picture>
 </h1>
 
-<p align="center"><strong>Your Mac's vitals, music, files, and wallpaper, hidden in the notch.</strong></p>
+<p align="center"><strong>A control panel for your Claude Code agents, and your Mac's vitals, in the notch.</strong></p>
 
-Pier is a small native macOS app that lives in the MacBook notch. Nothing shows until you
-move the pointer to the notch; then a panel drops out of it with live system stats, storage
-cleanup, music controls, a shelf for stashing files and screenshots, and one-click wallpapers.
+Pier is a small native macOS app that lives in the MacBook notch. Nothing shows until an agent
+needs you or you move the pointer to the notch; then a panel drops out of it with every Claude
+Code agent on your Mac, what each is doing, and any permission request waiting on you, which you
+can allow or deny right there. A second tab shows system stats, storage cleanup, and music.
+
+Think of it as [ClaudeBar](https://github.com/TouchMyBar/claudebar) for Macs with a notch
+instead of a Touch Bar.
 
 <p align="center">
-  <img src="docs/screenshots/notch-open.png" alt="Pier open below the MacBook notch, showing now playing, storage, and system gauges" width="820">
+  <img src="docs/screenshots/notch-open.png" alt="Pier open below the MacBook notch" width="820">
 </p>
 
 ## Features
 
-- **Hidden in the notch.** Closed, Pier is exactly the size of the notch, so you see nothing.
-  Hover the notch, or drag a file onto it, and the panel grows out of it. On displays without a
-  notch, the same invisible hover target sits in the middle of the menu bar.
-- **Live beside the notch.** Pin any reading (CPU, GPU, temperature, memory, free disk space,
-  battery) and the notch grows a little to each side to show it, like the Dynamic Island, even
-  while Pier is closed. Turn on Now Playing to show album art and a moving waveform there while
-  music plays.
+### Agents
 
-  <img src="docs/screenshots/notch-pinned.png" alt="CPU, memory, temperature, and battery readings pinned on both sides of the notch" width="620">
+- **Every agent at a glance.** Each Claude Code session on your Mac gets a row: its project, what
+  it's doing right now ("Editing AppModel.swift", "npm test"), how long the turn has run, its
+  model, and how full its context is. Click a row for your last prompt and Claude's last reply.
+- **Allow or deny from the notch.** When an agent asks for permission, the panel drops open with
+  the full command, file, or address. Choose **Allow**, **Always Allow** (adds the rule Claude
+  Code suggests), or **Deny**, and the agent carries on. It doesn't matter which terminal or
+  Space the agent is in. **Answer in Terminal** hands the question back.
+- **Beside the closed notch.** A turning sparkle and a timer while agents work, a raised hand
+  when one needs you, and "+2" for the others. A sound when a long task finishes.
+- **Talk to an agent.** Message any agent from its row, or send a quick command like
+  `/code-review`, `/simplify`, or `/compact`. **Interrupt** stops it mid-turn, like Escape.
+- **Jump to its terminal.** Brings up the exact Terminal or iTerm tab the agent runs in, or the
+  app it runs in otherwise.
+- **Start an agent.** **New Agent** opens Terminal or iTerm in a recent project or a folder you
+  pick, with `claude` running.
+- **⌃⌥A** opens or closes the Agents tab from anywhere.
+
+### Home
+
 - **System.** CPU, GPU, memory, and CPU die temperature gauges, a 2-minute CPU history, free
-  memory, swap, network speed, and battery. Readings turn orange or red when they run high, and
-  always show the number too.
-- **Storage cleanup.** Scans app caches, logs, Xcode DerivedData, the npm cache, old installers
-  in Downloads, and the Trash, and shows how much each would free. Nothing is removed until you
-  review the list and press **Clean**. Old installers go to the Trash so you can get them back,
-  and emptying the Trash is off by default and warns you first.
-- **Now Playing.** Artwork, progress, and play/pause/next/previous for Apple Music and Spotify.
-- **Shelf.** Drop files, photos, or images from a browser to stash them, then drag them out where
-  you need them. **⌘⇧F5** takes a screenshot of a region (press Space for a window) straight
-  onto the shelf.
-- **Wallpaper.** Change it in one click from the macOS set or a folder of your own, or shuffle.
-- Light and dark mode, VoiceOver labels on every control, and Reduce Motion support.
+  memory, swap, network speed, and battery. Pin any reading beside the notch.
+- **Storage cleanup.** Scans caches, logs, Xcode DerivedData, the npm cache, old installers in
+  Downloads, and the Trash. Nothing is removed until you review the list and press **Clean**.
+- **Now Playing.** Artwork, progress, and playback controls for Apple Music and Spotify.
+- **Keep Awake**, so long agent runs aren't cut short by sleep.
 
 ## Requirements
 
@@ -69,64 +78,84 @@ or run:
 
 To build without installing, run `./build.sh`; the app lands in `build/Pier.app`.
 
+### Connecting Claude Code
+
+Open the **Agents** tab and press **Connect Claude Code**. That adds Pier's hooks to
+`~/.claude/settings.json` next to any you already have, and keeps a copy of the file as it was
+(`settings.json.before-pier`). Agents already running show up after your next message to them.
+**Disconnect** removes the hooks again.
+
+When Pier isn't running the hooks exit straight away, so Claude Code behaves as if they weren't
+there. A permission request waits in the notch for up to 10 minutes; after that, or if you choose
+**Answer in Terminal**, the terminal asks as usual.
+
 ### Permissions
 
 macOS asks for these the first time a feature needs them:
 
 | Permission | When | Why |
 | --- | --- | --- |
+| Automation: Terminal, iTerm | First time you jump to an agent or start one | To bring up the agent's tab, or open a new one |
+| Accessibility | First message or quick command to an agent | To type it into the agent's terminal |
 | Automation: Music, Spotify | Something is playing | To show the track and control playback |
-| Screen Recording | First ⌘⇧F5 screenshot | To capture the region you select |
 
-If you decline one, the feature turns off and the others keep working. Because a locally built
-app is signed ad hoc, macOS may ask again after you rebuild.
+Allowing and denying permission requests needs none of these. If you decline one, that feature
+turns off and the others keep working. Because a locally built app is signed ad hoc, macOS may
+ask again after you rebuild.
 
 ## Using Pier
 
 | To | Do this |
 | --- | --- |
-| Open the panel | Hover the notch |
-| Keep it open | Click the pin in the panel's header |
-| Show a reading beside the notch | Hover a gauge and click its pin, or **…** › Show Beside Notch |
-| Show the music beside the notch | **…** › Show Beside Notch › Now Playing |
-| Open on click instead of hover | **…** › turn off Open on Hover |
-| Stash a file | Drag it onto the notch |
-| Take a screenshot to the shelf | **⌘⇧F5**, or the camera button on the shelf |
-| Hide or quit Pier | The dock icon in the menu bar |
-
-On a MacBook keyboard F5 is the dictation key by default, so press **fn ⌘⇧F5** unless you've
-turned on "Use F1, F2, etc. keys as standard function keys".
+| Open the panel | Hover the notch, or **⌃⌥A** for the Agents tab |
+| Allow or deny a request | Use the buttons on its card |
+| See an agent's last prompt and reply | Click its row |
+| Message an agent | Click its row, type, press Return |
+| Jump to an agent's terminal | Hover its row and click the arrow |
+| Start an agent | **New Agent** in the Agents tab or the menu bar |
+| Keep the panel open | Click the pin in the panel's header |
+| Show a reading beside the notch | Hover a gauge and click its pin |
+| Hide or quit Pier | The icon in the menu bar |
 
 ## Privacy
 
 Pier runs entirely on your Mac. It has no account, analytics, or telemetry, and it makes one
-kind of network request: downloading the cover art Spotify reports for the current track, over
-HTTPS. Shelf screenshots and dropped images are stored in
-`~/Library/Application Support/Pier/Shelf`; files you drop from Finder stay where they are, and
-the shelf only points to them.
+kind of network request: downloading the cover art Spotify reports for the current track. Agent
+events travel from Claude Code to Pier over a Unix socket in
+`~/Library/Application Support/Pier` that only your user can open. Pier reads each session's
+transcript only to show its model and token counts, and keeps nothing once the session ends.
 
 ## How it works
 
 Pier is SwiftUI on an `NSPanel` that floats above other windows without taking focus. A timer
-checks the pointer position so the panel can open from the notch while letting clicks
-pass through everywhere else.
+checks the pointer position so the panel can open from the notch while letting clicks pass
+through everywhere else.
+
+Claude Code runs Pier's own binary as a hook (`Pier --claude-hook`) for each event. That process
+finds the `claude` process above it, and so the terminal tab, then passes the event to the
+running Pier over the socket. For a `PermissionRequest` it waits on the socket for your answer
+and prints it back to Claude Code as the hook's decision.
 
 | Feature | Source |
 | --- | --- |
+| Agent status | Claude Code hooks: SessionStart, UserPromptSubmit, Pre/PostToolUse, Notification, Stop, SessionEnd |
+| Allow and deny | The `PermissionRequest` hook's `decision` output |
+| Model and context | The session's transcript, read incrementally |
+| Jumping to a tab | AppleScript to Terminal and iTerm, matched by the session's TTY |
+| Messages and quick commands | Keystrokes, sent only once the agent's terminal is in front |
 | CPU and memory | Mach host statistics (`host_processor_info`, `host_statistics64`) |
 | GPU | `IOAccelerator` performance statistics in the I/O Registry |
-| CPU temperature | Apple silicon die sensors (`PMU tdie*`) via the IOHID event system, in a small C target |
-| Network, battery, disk | `getifaddrs`, IOKit power sources, volume resource values |
+| CPU temperature | Apple silicon die sensors via the IOHID event system, in a small C target |
 | Music | AppleScript to Music and Spotify, only when they're already running |
-| Screenshot shortcut | A Carbon hot key, which needs no Accessibility permission, and `screencapture -i` |
 | Notch geometry | `NSScreen.safeAreaInsets` and `auxiliaryTopLeftArea` / `auxiliaryTopRightArea` |
 
 ```
-Sources/CSensors/       C shim over the IOHID temperature sensors
-Sources/Pier/App/       entry point, menu bar item, panel controller
-Sources/Pier/Models/    app and dock state
-Sources/Pier/Services/  system stats, music, wallpaper, cleanup, shelf, hot key
-Sources/Pier/Views/     SwiftUI views, including the notch shape
+Sources/CSensors/              C shim over the IOHID temperature sensors
+Sources/Pier/App/              entry point, menu bar item, panel controller
+Sources/Pier/Models/           app and dock state
+Sources/Pier/Services/Claude/  hooks, socket, sessions, transcripts, terminal control
+Sources/Pier/Services/         system stats, music, cleanup, keep awake, hot key
+Sources/Pier/Views/            SwiftUI views, including the notch shape
 ```
 
 `Pier --sensors` prints every temperature sensor your Mac exposes, which helps when adding

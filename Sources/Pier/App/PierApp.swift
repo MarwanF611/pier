@@ -6,7 +6,7 @@ enum PierMain {
     static func main() {
         // Claude Code runs this binary as a hook: pass the event on and quit before any UI starts.
         if CommandLine.arguments.contains(ClaudeHook.argument) {
-            ClaudeHook.forwardFromStandardInput()
+            ClaudeHook.run()
             exit(0)
         }
         PierApp.main()
@@ -120,18 +120,9 @@ private struct MenuBarContent: View {
         Toggle("Show Pier", isOn: $dock.isVisible)
         Toggle("Keep Open", isOn: $dock.isPinned)
         Divider()
-        Button("New Note") { model.startNote() }
-            .keyboardShortcut("n", modifiers: [.control, .option])
-        Button(model.lectures.isActive ? "Stop Recording & Transcribe" : "Record Lecture") { model.lectures.toggle() }
-            .keyboardShortcut("r", modifiers: [.control, .option])
-            .disabled(model.lectures.state == .transcribing)
-        Button(model.focus.isActive ? "Stop Focus" : "Focus for 25 Minutes") { model.focus.toggle(course: model.notes.selectedFolder) }
-            .keyboardShortcut("t", modifiers: [.control, .option])
-        Button("Take Screenshot to Shelf") { model.captureScreenshot() }
-            .keyboardShortcut(KeyEquivalent("\u{F708}") /* NSF5FunctionKey */, modifiers: [.command, .shift])
-        Button("Copy Text from Screen") { model.captureText() }
-            .keyboardShortcut(KeyEquivalent("\u{F709}") /* NSF6FunctionKey */, modifiers: [.command, .shift])
-        Button("Shuffle Wallpaper") { model.wallpapers.shuffle() }
+        Button("Show Agents") { model.showAgents() }
+            .keyboardShortcut("a", modifiers: [.control, .option])
+        NewAgentMenu()
         Divider()
         Menu(model.keepAwake.isOn ? "Keep Awake: On" : "Keep Awake") { KeepAwakeMenuItems() }
         Divider()

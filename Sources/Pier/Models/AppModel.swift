@@ -32,33 +32,23 @@ enum NotchStat: String, CaseIterable, Identifiable {
     }
 }
 
-/// What the open panel shows. Home has the everyday sections; the rest each get the room.
+/// What the open panel shows: the Mac at a glance, or the agents at work on it.
 enum PanelTab: String, CaseIterable, Identifiable {
-    case home, notes, clipboard, claude, shelf, wallpaper, ask
+    case home, claude
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .home: "Home"
-        case .notes: "Notes"
-        case .clipboard: "Clipboard"
-        case .claude: "Claude Code"
-        case .shelf: "Shelf"
-        case .wallpaper: "Wallpaper"
-        case .ask: "Ask Pier"
+        case .claude: "Agents"
         }
     }
 
     var symbol: String {
         switch self {
         case .home: "house"
-        case .notes: "note.text"
-        case .clipboard: "list.clipboard"
-        case .claude: "terminal"
-        case .shelf: "tray"
-        case .wallpaper: "photo.on.rectangle"
-        case .ask: "sparkles"
+        case .claude: "sparkle"
         }
     }
 }
@@ -70,18 +60,14 @@ final class DockState {
     var isExpanded = false
     /// Frame of the visible surface in the dock window's coordinates (top-left origin).
     var surfaceRect: CGRect = .zero
-    var tab = PanelTab.home
-    /// A file dragged over Pier switches to the shelf, where it will land.
-    var isDropTargeted = false {
-        didSet { if isDropTargeted { tab = .shelf } }
+    var tab = PanelTab(rawValue: UserDefaults.standard.string(forKey: "tab") ?? "") ?? .home {
+        didSet { UserDefaults.standard.set(tab.rawValue, forKey: "tab") }
     }
     /// While set, the panel stays open even without the pointer over it.
     var peekUntil: Date?
     /// Set while typing in the panel, so it stays open with the pointer elsewhere until a
-    /// click outside Pier, Escape, or saving closes it.
+    /// click outside Pier, Escape, or sending closes it.
     var isHeldOpen = false
-    /// Bumped to put the cursor in the note field.
-    var noteFocusRequest = 0
 
     var isPinned = UserDefaults.standard.bool(forKey: "pinned") {
         didSet { UserDefaults.standard.set(isPinned, forKey: "pinned") }
@@ -126,7 +112,7 @@ final class DockState {
         if !isPinned { isExpanded = false }
     }
 
-    /// Opens the panel for a moment, e.g. to show a screenshot that just landed on the shelf.
+    /// Opens the panel for a moment, e.g. when an agent asks for permission.
     func peek(for seconds: TimeInterval = 2.5) {
         peekUntil = .now.addingTimeInterval(seconds)
         isExpanded = true
@@ -139,117 +125,51 @@ final class AppModel {
     let dock = DockState()
     let monitor = SystemMonitor()
     let music = MusicController()
-    let wallpapers = WallpaperManager()
     let cleaner = StorageCleaner()
-    let shelf = ShelfStore()
     let activities = LiveActivities()
-    let clipboard = ClipboardHistory()
-    let notes = NotesStore()
-    @ObservationIgnored private(set) lazy var lectures = LectureRecorder(notes: notes, activities: activities)
-    @ObservationIgnored private(set) lazy var focus = FocusTimer(activities: activities)
     let keepAwake = KeepAwake()
     @ObservationIgnored private(set) lazy var claude = ClaudeSessions(activities: activities)
-    @ObservationIgnored private(set) lazy var assistant = Assistant(model: self)
 
     private(set) var launchesAtLogin = SMAppService.mainApp.status == .enabled
-    @ObservationIgnored private var screenshotHotKey: HotKey?
-    @ObservationIgnored private var textCaptureHotKey: HotKey?
-    @ObservationIgnored private var noteHotKey: HotKey?
-    @ObservationIgnored private var recordHotKey: HotKey?
-    @ObservationIgnored private var focusHotKey: HotKey?
-    @ObservationIgnored private var isCapturing = false
+    @ObservationIgnored private var agentsHotKey: HotKey?
 
-    static let screenshotShortcut = "⌘⇧F5"
-    static let textCaptureShortcut = "⌘⇧F6"
-    static let noteShortcut = "⌃⌥N"
-    static let recordShortcut = "⌃⌥R"
-    static let focusShortcut = "⌃⌥T"
+    static let agentsShortcut = "⌃⌥A"
 
     func start() {
         monitor.onSample = { [weak self] in self?.activities.observe($0) }
         monitor.start()
         music.start()
         activities.start()
-        clipboard.start()
+        claude.onAttention = { [weak self] in self?.showAgents(holding: true) }
         claude.start()
-        // A folder prompt can't show while the panel covers it.
-        notes.onSlowAccess = { [weak self] in self?.dock.closeHeld() }
-        lectures.onPrompt = { [weak self] in self?.dock.closeHeld() }
-        screenshotHotKey = HotKey(keyCode: kVK_F5, modifiers: cmdKey | shiftKey) { [weak self] in
-            MainActor.assumeIsolated { self?.captureScreenshot() }
-        }
-        textCaptureHotKey = HotKey(keyCode: kVK_F6, modifiers: cmdKey | shiftKey) { [weak self] in
-            MainActor.assumeIsolated { self?.captureText() }
-        }
-        noteHotKey = HotKey(keyCode: kVK_ANSI_N, modifiers: controlKey | optionKey) { [weak self] in
-            MainActor.assumeIsolated { self?.startNote() }
-        }
-        recordHotKey = HotKey(keyCode: kVK_ANSI_R, modifiers: controlKey | optionKey) { [weak self] in
-            MainActor.assumeIsolated { self?.lectures.toggle() }
-        }
-        focusHotKey = HotKey(keyCode: kVK_ANSI_T, modifiers: controlKey | optionKey) { [weak self] in
-            MainActor.assumeIsolated { self.map { $0.focus.toggle(course: $0.notes.selectedFolder) } }
+        agentsHotKey = HotKey(keyCode: kVK_ANSI_A, modifiers: controlKey | optionKey) { [weak self] in
+            MainActor.assumeIsolated { self?.toggleAgents() }
         }
     }
 
-    /// Drops the note field out of the notch, ready to type, from anywhere.
-    func startNote() {
+    /// Drops the Agents tab out of the notch. Held open, it stays until you answer or click
+    /// elsewhere, so a permission request isn't gone before you've read it.
+    func showAgents(holding: Bool = false) {
         dock.isVisible = true
-        dock.tab = .notes
-        dock.isExpanded = true
-        dock.isHeldOpen = true
-        dock.noteFocusRequest += 1
-        dock.onRequestKeyboard?()
-    }
-
-    /// Lets the user drag out a region (or press Space for a window) and stashes the result on the shelf.
-    func captureScreenshot() {
-        let url = shelf.newFileURL(base: "Screenshot", extension: "png")
-        captureRegion(to: url) {
-            self.shelf.add(fileURL: url)
-            self.dock.tab = .shelf
-            self.dock.peek()
+        dock.tab = .claude
+        if holding {
+            dock.peek(for: 20)
+        } else {
+            dock.isExpanded = true
         }
     }
 
-    /// Lets the user drag out a region and copies the text in it, read on this Mac.
-    func captureText() {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Pier Text \(UUID().uuidString).png")
-        captureRegion(to: url) {
-            Task {
-                let text = await TextRecognizer.text(in: url)
-                try? FileManager.default.removeItem(at: url)
-                guard !text.isEmpty else {
-                    self.activities.show(LiveActivity(symbol: "text.viewfinder", text: "No text", tint: .orange,
-                                                      spoken: "No text found"))
-                    return
-                }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-                self.activities.show(LiveActivity(symbol: "text.viewfinder", text: "Copied", tint: .white,
-                                                  spoken: "Copied text: \(text)"))
-            }
+    private func toggleAgents() {
+        if dock.isExpanded, dock.tab == .claude {
+            dock.isHeldOpen = false
+            dock.isExpanded = false
+        } else {
+            dock.tab = .claude
+            dock.isVisible = true
+            dock.isExpanded = true
+            dock.isHeldOpen = true
+            dock.onRequestKeyboard?()
         }
-    }
-
-    /// Runs the system's interactive capture; `done` runs only if something was captured.
-    private func captureRegion(to url: URL, done: @escaping @MainActor () -> Void) {
-        guard !isCapturing else { return }
-        isCapturing = true
-        if !dock.isPinned { dock.isExpanded = false }
-
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        process.arguments = ["-i", "-x", url.path]
-        process.terminationHandler = { _ in
-            Task { @MainActor in
-                self.isCapturing = false
-                // Pressing Escape cancels the capture and writes nothing.
-                guard FileManager.default.fileExists(atPath: url.path) else { return }
-                done()
-            }
-        }
-        do { try process.run() } catch { isCapturing = false }
     }
 
     func setLaunchesAtLogin(_ enabled: Bool) {

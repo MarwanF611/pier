@@ -41,12 +41,7 @@ struct ExpandedPanel: View {
                     .frame(width: Self.columnWidth)
                     .frame(maxHeight: .infinity)
             }
-        case .notes: NotesSection().frame(width: Self.width)
-        case .clipboard: ClipboardSection().frame(width: Self.width)
-        case .claude: ClaudeSection().frame(width: Self.width)
-        case .shelf: ShelfSection().frame(width: Self.width)
-        case .wallpaper: WallpaperSection().frame(width: Self.width)
-        case .ask: AssistantSection().frame(width: Self.width)
+        case .claude: AgentsSection().frame(width: Self.width)
         }
     }
 }
